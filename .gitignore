@@ -1,0 +1,27 @@
+# Customer work stays outside the distribution.
+.local/
+orders/
+runs/
+__pycache__/
+*.py[cod]
+*.log
+.venv/
+.vscode/
+.env*
+*.psz*
+*.jt
+*.cojt/
+*.ap[0-9]*
+*.zap[0-9]*
+*.zip
+*.7z
+*.rar
+*.mp4
+*.exe
+*.dll
+*.doc*
+*.xls*
+*.pdf
+*.bak
+.DS_Store
+Thumbs.db

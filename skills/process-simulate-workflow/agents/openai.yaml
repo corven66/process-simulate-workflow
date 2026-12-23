@@ -1,0 +1,4 @@
+interface:
+  display_name: "Process Simulate 仿真接单"
+  short_description: "从客户来图、评估报价到双 MCP 建模、仿真复测、交付和售后"
+  default_prompt: "用 $process-simulate-workflow 按这单的资料和客户目标推进，交付前从新目录复测，说明实际验证范围。"

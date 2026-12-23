@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>仿真接单台 · Process Simulate</title>
+<style>
+:root{--ink:#102c37;--sub:#536e75;--teal:#007967;--line:#dbe4e5;--ice:#f3f7f7;--paper:#fff;--accent:#ffb360;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:var(--ink);background:var(--ice)}
+*{box-sizing:border-box}body,h1,h2,h3,p,fieldset{margin:0}button,input,textarea,select{font:inherit;color:inherit}
+button,input,textarea,select{border-radius:8px;border:1px solid #c8d7d9;background:white}
+button{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:40px;padding:8px 15px;cursor:pointer;font-size:.92rem;font-weight:600;line-height:1.4;transition:background .15s}button:hover{background:#eff8f6;border-color:var(--teal)}
+button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid #41bda89c;outline-offset:2px}button.solid{color:white;background:var(--teal);border-color:var(--teal)}button.solid:hover{background:#065c52}.ghost{padding:6px 10px;background:transparent;border-color:transparent;color:var(--teal)}
+input,select,textarea{width:100%;min-width:0;display:block;margin-top:6px;padding:10px 12px;line-height:1.55;font-size:.96rem;font-weight:400;color:var(--ink)}textarea{resize:vertical;min-height:74px}
+input::placeholder,textarea::placeholder{color:#73868d;opacity:1}input:invalid,textarea:invalid{border-color:#bb531a}
+[hidden]{display:none!important}.wrap{max-width:1260px;margin:auto;padding-inline:34px}header{border-bottom:1px solid var(--line);background:#fff}
+.bar,.row,.actions,.brand,.tabs,.heading,.pager{display:flex;align-items:center;gap:12px}.bar,.row,.heading,.pager{justify-content:space-between}.bar{min-height:82px}.brand{gap:13px}.brand b{font-size:1.28rem;line-height:1.2;letter-spacing:.03em}.brand small,.mono{display:block;font:600 .72rem/1.6 Consolas,monospace;letter-spacing:.1em}.brand small{color:var(--sub);letter-spacing:.14em}.logo{width:43px;height:43px}
+small,.hint,.privacy{color:var(--sub);font-size:.86rem;font-weight:400}.privacy{display:inline-flex;align-items:center;gap:8px;margin-right:10px}.dot{width:7px;height:7px;border-radius:50%;background:#099775}
+main{padding-block:28px 40px}.tabs{align-items:stretch;gap:0;margin-bottom:24px;border-bottom:1px solid #ccdadd}
+.tabs button{flex:1;gap:9px;color:#526c76;background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;line-height:1.8;font-size:1rem;padding:8px 6px 15px}
+.tabs span{font:600 .83rem/1.6 Consolas,monospace;color:#6b8388}.tabs button.active{color:var(--teal);border-bottom-color:var(--teal)}.tabs button.active span{color:inherit}.tabs button:hover{color:var(--teal)}
+.layout{display:grid;grid-template-columns:minmax(0,1.83fr) minmax(330px,1fr);gap:24px;align-items:start}
+.sheet{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 4px 14px #19354304;min-width:0}
+#work{padding:26px 30px 22px}.heading{gap:8px;margin:0 0 20px;flex-wrap:wrap}h1{font-size:1.43rem;letter-spacing:.01em;line-height:1.4}h2{font-size:1.1rem}h3{font-size:1.03rem}.hint{margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 18px}.full{grid-column:1/-1}label,.label{font-size:.91rem;font-weight:600;min-width:0}.triple{display:grid;grid-template-columns:1fr .7fr 1.5fr;gap:14px}
+.rule{border:0;border-top:1px solid var(--line);margin:24px 0 19px}.block{margin-bottom:15px}.pager{border-top:1px solid var(--line);padding-top:18px;margin-top:26px}
+aside{display:grid;gap:16px;min-width:0}.board{position:relative;background:#113644;isolation:isolate;color:#fff;padding:24px;overflow:hidden;border-radius:15px}
+.board:before{content:"";position:absolute;inset:0;z-index:-2;opacity:.3;background:linear-gradient(#ffffff26 1px,transparent 1px),linear-gradient(90deg,#ffffff26 1px,transparent 1px);background-size:23px 23px}
+.board .mono{color:#9ad9c8;font-size:.81rem;overflow-wrap:anywhere;max-width:68%}.arm{position:absolute;z-index:-1;width:46%;right:0;top:6px;max-height:166px}
+.board h2{font-size:1.36rem;line-height:1.45;margin:7px 0 4px;max-width:62%;overflow-wrap:anywhere}.board .mode{font-size:.84rem;color:#c6dde1;max-width:62%}
+.counters{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:27px;padding-top:14px;border-top:1px solid #ffffff38}
+.counters small{display:block;color:#bcd6dc;letter-spacing:.03em}.counters strong{display:block;margin-top:2px;font-size:1.2rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.counters #missing{color:var(--accent)}
+.asidepad{padding:20px 22px}.todo{margin:0;padding:12px 0 0;list-style:none;color:#475e65;font-size:.9rem}.todo li{display:flex;gap:8px;align-items:baseline;line-height:1.8}.todo li:before{content:"";display:inline-block;width:6px;height:6px;border:1.5px solid #bd7824;border-radius:2px;flex-shrink:0}.todo li.good:before{border-color:var(--teal);background:var(--teal)}
+#draftType{margin:0;max-width:145px;font-size:.88rem;padding:6px}.msg{padding:15px 14px;background:#f3f7f7;border-radius:9px;color:#183a43;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;margin:15px 0;font-size:.93rem;max-height:400px;overflow:auto;user-select:text}
+#copy{width:100%}.muted{font-size:.83rem;color:var(--sub);text-align:center;margin:10px 0 0}.note{background:#edf8f6;border-left:3px solid #259781;padding:12px 14px;font-size:.88rem;line-height:1.75;margin:14px 0;border-radius:0 8px 8px 0}.demo{background:#fff4df;border-color:#dd8e26;margin:0 0 16px}
+.costs{margin-top:16px;display:grid;gap:12px}.cost,.costhead{display:grid;align-items:center;gap:7px;grid-template-columns:minmax(100px,1.6fr) .72fr .85fr .85fr 36px}.cost input{margin:0;padding:9px}.cost button{min-height:38px;padding:4px;color:#86462d}.costhead{color:var(--sub);font-size:.83rem}.bill{font-size:1.23rem;font-variant-numeric:tabular-nums;color:var(--teal)}.gate{padding:14px 0;border-top:1px solid var(--line)}.gate select{max-width:110px;margin:0;padding:6px}.gate .hint{margin:4px 0 8px}.gate input{font-size:.91rem}
+footer{padding-block:18px;border-top:1px solid var(--line);color:var(--sub);font-size:.83rem}footer .row{flex-wrap:wrap;gap:6px}
+#snack{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);max-width:94vw;width:max-content;color:white;background:#102e38;border-radius:9px;box-shadow:0 3px 18px #15364322;padding:11px 20px;font-size:.94rem;z-index:5;overflow-wrap:anywhere}
+@media(max-width:980px){.wrap{padding-inline:20px}.privacy{display:none}#work{padding:22px}.layout{gap:16px;grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr)}.triple{grid-template-columns:1fr 1fr}.triple label:last-child{grid-column:1/-1}.cost,.costhead{grid-template-columns:1.3fr 1fr 1fr 1fr 30px}}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.bar{min-height:74px}.brand small{font-size:.6rem}.brand b{font-size:1.13rem}.logo{width:34px}.actions{gap:6px}.actions button{padding:7px 9px}.actions svg{display:none}.tabs span{display:none}.tabs button{font-size:.92rem;padding:8px 2px 12px}.tabs{margin-bottom:17px}main{padding-top:16px}.arm{max-width:200px}.board h2{max-width:68%}}
+@media(max-width:520px){.wrap{padding-inline:12px}.bar{flex-wrap:wrap;padding-block:14px;gap:10px}.actions{width:100%}.actions button{flex:1;min-height:36px}.actions svg{display:inline}.brand small{font-size:.7rem}.privacy{display:none}#work,.asidepad{padding:17px}.grid{grid-template-columns:minmax(0,1fr);gap:14px}.triple{gap:12px}.tabs button{font-size:.86rem}h1{font-size:1.26rem}.heading .ghost{padding:4px}.cost,.costhead{gap:4px;grid-template-columns:1.4fr 1fr 1fr 1fr 24px}.cost input{font-size:.83rem;padding:8px 4px}.costhead{font-size:.76rem}.pager{flex-wrap:wrap}.counters strong{font-size:1.1rem}.bar .logo{width:35px;height:35px}.board{padding:20px}.board h2{max-width:60%}input,select,textarea{font-size:16px}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg class="logo" viewBox="0 0 44 44" aria-hidden="true"><rect x="0" y="0" width="44" height="44" rx="12" fill="#103b46"/><g stroke="#93e2c9" stroke-width="2.6" fill="none" stroke-linejoin="round"><path d="M9 31h18M13 31v-7l7-13 11 5v5M27 25v-4h8v4"/><circle cx="20" cy="12" r="3.6" fill="#103b46"/><circle cx="13" cy="24" r="3.6" fill="#103b46"/></g><rect x="28" y="26" width="6" height="6" rx="1" fill="#ffb360"/></svg>
+<div><b>仿真接单台</b><small>PROCESS SIMULATE</small></div></div>
+<div class="actions"><span class="privacy"><span class="dot"></span>本地处理，关页前请保存</span>
+<button id="load"><svg viewBox="0 0 24 24"><path d="M4 7V4h6l3 3h7v4M4 9l-2 11h17l3-10H6"/></svg>导入工单</button><input type="file" accept=".json" id="open" hidden>
+<button id="save" class="solid"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>保存工单</button>
+</div></div></header>
+<main class="wrap">
+<nav class="tabs" aria-label="接单阶段"><button class="active" data-step="0"><span>01</span>需求确认</button><button data-step="1"><span>02</span>报价排期</button><button data-step="2"><span>03</span>制作复测</button><button data-step="3"><span>04</span>交付售后</button></nav>
+<div id="exampleNotice" class="note demo" hidden>当前为虚构演练。金额、版本、工时和承诺仅作填表示范。开新单请先点“新建空单”。</div>
+<div class="layout">
+<div class="sheet" id="work">
+<section data-page="0">
+<div class="heading"><h1>这单要做什么？</h1><button class="ghost" id="sample">填入示例 ↗</button></div>
+<div class="grid">
+<label class="full">项目名称<input id="title" placeholder="例如　衬套抓取与装盒" maxlength="120"></label>
+<div class="full triple">
+<label>工单号<input id="code" maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"></label>
+<label>修订号<input id="revision" maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"></label>
+<label>期望交期<input id="deadline" placeholder="日期或资料齐备后几天"></label></div>
+<label>运行方式<select id="mode"><option value="ps">PS 离线仿真</option><option value="virtual">本地软件控制器联动</option><option value="advanced">PLCSIM Advanced 联调</option></select></label>
+<label>客户的 PS 版本<input id="ps" placeholder="完整版本号或待确认"></label>
+<label class="plc" hidden>控制器与工程版本<input id="tia" placeholder="CPU 型号、博途版本或软件控制器"></label>
+<label class="adv" hidden>Advanced 版本与授权<input id="advanced" placeholder="只记版本和可用状态，不填密钥"></label>
+<label class="full">动作流程<textarea id="goal" rows="3" placeholder="从哪里来，谁抓取，哪一步停，最后放到哪里？"></textarea></label>
+<label>已有资料<textarea id="materials" rows="3" placeholder="机型、模型、气路图、点表、参考视频或缺项"></textarea></label>
+<label>图纸中的传感器点数<input type="number" min="0" max="100000" step="1" id="point_count" placeholder="无点位可填 0"><p class="hint" id="pointHelp">从图纸独立清点，待确认可留空。</p></label>
+</div>
+<hr class="rule"><h2 class="block">先约定怎样算做完</h2>
+<div class="grid">
+<label>本次包含<textarea id="scope" rows="3" placeholder="几台机器人、几种工件、是否需要教学"></textarea></label>
+<label>本次不含<textarea id="exclude" rows="3" placeholder="例如　现场调试、额外版本验证"></textarea></label>
+<label class="full">交付文件　<small>每行写一个相对路径</small><textarea id="deliverables" rows="3" placeholder="01_示范线.pszx&#10;02_全流程.mp4&#10;03_打开说明.pdf"></textarea></label>
+<label class="full">验收条件　<small>每行一个可观察的结果</small><textarea id="criteria" rows="3" placeholder="连续运行三件，松爪后工件停在指定盒位&#10;解压到新目录后能从头复现同一动作"></textarea></label>
+</div></section>
+<section data-page="1" hidden>
+<div class="heading"><h1>先算工时，再定报价</h1></div>
+<p class="hint">内部核算按每项的工时乘单价，再加固定费用。金额单位为元，单项保留两位小数。对外报价另填。</p>
+<div class="costs"><div class="costhead"><span>工作项</span><span>小时</span><span>元 / 时</span><span>固定费</span><span></span></div>
+<div id="costRows" class="costs" style="margin:0"></div></div>
+<div class="row" style="margin-top:16px"><button id="addCost">＋ 新增一项</button><div>合计　<strong class="bill" id="sum">—</strong></div></div>
+<hr class="rule">
+<div class="grid">
+<label>对外报价（元）<input id="price" type="number" min="0" max="1000000000" step=".01" placeholder="确认后填写"></label>
+<label>报价有效期<input id="valid" placeholder="例如　以书面确认日期为准"></label>
+<label class="full">付款与里程碑<textarea id="terms" placeholder="何时排期、何时看首件、尾款与源文件交接时间"></textarea></label>
+<label class="full">修改范围<textarea id="changes" placeholder="约定内的偏差怎样修？哪些新增需求要重估？"></textarea></label>
+<label class="full">售后约定<textarea id="support" placeholder="支持期限、远程协助范围、响应时间"></textarea></label>
+</div>
+<div class="note">报价草稿只使用“对外报价”。发出前核对授权、税费、交期起算条件和客户要求的版本。</div>
+</section>
+<section data-page="2" hidden>
+<div class="heading"><h1>先验一件，再跑整线</h1></div>
+<p class="hint">这里跟踪制作进度。每一项都要能找到原始记录。正式检查以工单目录中的实测文件和验收表为准。</p>
+<div class="note" id="gateSummary"></div>
+<div id="gates"></div>
+<hr class="rule">
+<h2 class="block">中途改动</h2>
+<div class="grid">
+<label class="full">本次变更<textarea id="request" placeholder="原约定、新要求、须保留的效果"></textarea></label>
+<label class="full">影响与处理方案<textarea id="impact" placeholder="受影响的点位、路径、时长、文件、费用和交期"></textarea></label>
+<label class="full">书面确认记录<input id="approval" placeholder="日期、确认渠道、变更编号"></label>
+</div><div class="note">确认变更后保留旧版，再改首页修订号。已完成的手工勾选会重置，受影响项需要复测。</div>
+</section>
+<section data-page="3" hidden>
+<div class="heading"><h1>按收件人的方式跑一遍</h1></div>
+<div class="grid">
+<label>实际测试环境<input id="tested" placeholder="软件版本、控制器及许可状态"></label>
+<label>交付包校验值<input id="checksum" placeholder="可填写 SHA-256"></label>
+<label class="full">从解压到播放<textarea id="entry" rows="3" placeholder="打开哪个文件，选哪个总操作，如何回零、播放和再次运行"></textarea></label>
+<label class="full">实际结果和限制<textarea id="observed" rows="3" placeholder="写明验证到哪一步、未验证什么、演示与原工程的差异"></textarea></label>
+<label>新目录复测<select id="fresh"><option value="pending">待验证</option><option value="fail">有问题，退回修复</option><option value="pass">已有通过记录</option></select></label>
+<label>客户验收<input id="accepted" placeholder="日期、意见或待确认"></label>
+</div>
+<hr class="rule"><h2 class="block">售后与复盘</h2>
+<div class="grid">
+<label class="full">如何复现<textarea id="issue" placeholder="包版本、第一条报错、出现前一步、预期与实际"></textarea></label>
+<label class="full">修订处理<textarea id="resolution" placeholder="定位依据、改动范围、验证环境和回归结果"></textarea></label>
+<label class="full">下一单怎样提前发现<textarea id="lesson" placeholder="增加哪条检查？失败时阻止哪一步？"></textarea></label>
+</div>
+<div class="note">整份 JSON 和内部纪要包含成本与售后记录，留在本机。客户只收审核过的说明和约定文件。</div>
+</section>
+<div class="pager"><button class="ghost" id="back">新建空单</button><button class="solid" id="next">下一步　报价排期 →</button></div>
+</div>
+<aside>
+<section class="board">
+<svg class="arm" viewBox="0 0 210 180" aria-hidden="true">
+<g stroke="#5b8591" stroke-width="1" fill="none"><path d="m14 137 79 36 104-50-82-36zM54 155l105-50M137 152l-79-36"/><path stroke-dasharray="4 6" d="M16 123A81 81 0 0 1 172 54M170 64v65"/></g>
+<g stroke="#153645" stroke-linejoin="round" stroke-width="2.4">
+<ellipse cx="75" cy="135" rx="34" ry="13" fill="#618f96"/><path fill="#b1cfd0" d="M41 124v11a34 12 0 0 0 68 0v-11"/><ellipse cx="75" cy="124" rx="34" ry="12" fill="#e3eeeb"/>
+<path fill="#e48e3e" d="M52 121V96l38-34 17 15-10 45q-23 14-45-1"/><path fill="#ffb360" d="M55 96 38 50q-3-12 8-19l14-2 30 60-13 18z"/>
+<path fill="#fbd39a" d="m56 30 13-2 29 57-14 7z"/><circle cx="73" cy="99" r="18" fill="#ffb360"/><circle cx="73" cy="99" r="10" fill="#244b57"/>
+<path fill="#f7af5b" d="M47 30q4-12 16-9l73 15 5 19-84 5z"/><path fill="#fed59e" d="m55 26 8-5 78 13-10 7z"/>
+<circle cx="52" cy="45" r="17" fill="#fec077"/><circle cx="52" cy="45" r="10" fill="#365e66"/>
+<path fill="#dceae4" d="m137 35 25 22-11 17-25-19z"/><circle cx="131" cy="47" r="13" fill="#ee9a47"/><circle cx="131" cy="47" r="6" fill="#254d57"/>
+<path fill="#9abbbf" d="m148 68 11-12 18 9v12l-7 5z"/><path d="M168 78v7m-11 9v-9h19v9" stroke="#c2dbd9" stroke-width="5" fill="none"/>
+<path d="m151 105 17-7 15 7v14l-16 8-16-8z" fill="#73dfbd"/><path fill="none" d="m151 105 16 8 16-8m-16 8v14"/></g>
+</svg>
+<div class="mono" id="orderNo"></div><h2 id="orderName"></h2><div class="mode" id="modeName"></div>
+<div class="counters"><div><small>待补信息</small><strong id="missing"></strong></div><div><small>对外报价</small><strong id="publicPrice"></strong></div></div>
+</section>
+<section class="sheet asidepad"><h2 id="todoTitle">优先确认</h2><ul class="todo" id="todo"></ul></section>
+<section class="sheet asidepad">
+<div class="row"><h2>客户消息</h2>
+<select id="draftType" aria-label="消息类型"><option value="ask">首次沟通</option><option value="quote">范围与报价</option><option value="update">制作进度</option><option value="change">变更确认</option><option value="handoff">交付说明</option><option value="support">售后排查</option></select></div>
+<div id="preview" class="msg" tabindex="0"></div>
+<button id="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></svg>复制这段文字</button>
+<p class="muted">仅生成草稿，不会自动发给客户。</p>
+</section>
+</aside></div></main>
+<footer><div class="wrap row"><span>工单只在当前页面中编辑。保存 JSON 可下次接着做。</span><button class="ghost" id="notes">下载内部纪要 ↓</button></div></footer>
+<div id="snack" hidden role="status"></div>
+<script>
+"use strict"
+const example = {"schema":"psflow/1","example":true,"code":"LAB07","revision":"R01","title":"蓝色衬套装盒演练","mode":"virtual","deadline":"资料齐备后第 5 个工作日","ps":"演练版 P","tia":"无，使用本地软件控制器","advanced":"","goal":"托盘到位后，夹爪从左侧夹住衬套，平移至右侧盒位，放稳再松开。","materials":"平面图 1 张，信号清单 3 点，动作时序草图 1 张。均为虚构资料。","point_count":3,"scope":"演练一个工位及三个输入的闭环，提供摘要与点位说明。","exclude":"不含物理设备、Advanced 联调和现场调试。","deliverables":["操作说明.txt","测量摘要.csv"],"criteria":["移交时衬套只跟随夹爪，3 s 时落至右侧盒位。","三个输入分别触发再复位，核对控制器回读。"],"terms":"范围确认后排期，演示通过后交付。","changes":"范围内偏差修正，新增盒位单独确认。","support":"交付后一周内答复本版打开和复现问题。","price":"1280.00","estimate":[{"label":"核图与规划","hours":"1.5","rate":"100","fee":"0"},{"label":"工站和夹爪","hours":"5","rate":"120","fee":"50"},{"label":"联动与试跑","hours":"3","rate":"110","fee":"0"},{"label":"交付整理","hours":"1","rate":"100","fee":"0"}]}
+const $=id=>document.getElementById(id)
+const ids="code revision title deadline ps mode tia advanced goal materials scope exclude deliverables criteria price valid terms changes support request impact approval tested checksum entry observed fresh accepted issue resolution lesson".split(" ")
+const split=v=>v.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+const modes={ps:"PS 离线仿真",virtual:"本地软件控制器联动",advanced:"PLCSIM Advanced 联调"}
+const digits=/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/
+const currency=v=>"¥ "+Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})
+const blank={code:"PS001",revision:"R01",mode:"ps",fresh:"pending",point_count:"",estimate:["资料与方案","模型与工艺","动作与联调","复测与交付"].map(label=>({label,hours:"",rate:"",fee:""}))}
+let step=0,isExample=false,dirty=false,reminder,initialCode,extra={}
+function toast(text){
+  clearTimeout(reminder);$("snack").textContent=text;$("snack").hidden=false
+  reminder=setTimeout(()=>$("snack").hidden=true,4000)
+}
+function text(tag,value,cls){
+  const e=document.createElement(tag);e.textContent=value
+  if(cls)e.className=cls
+  return e
+}
+function addCost(obj={}){
+  const row=text("div","","cost")
+  for(const [k,label] of Object.entries({label:"工作项",hours:"工时",rate:"每小时单价",fee:"固定费"})){
+    const input=document.createElement("input")
+    input.setAttribute("aria-label",label);input.dataset.field=k
+    if(k!=="label"){input.type="number";input.min="0";input.step=".01";input.max="1000000000";input.placeholder=k==="fee"?"0":"—"}
+    input.value=obj[k]??"";row.append(input)
+  }
+  const del=text("button","×")
+  del.setAttribute("aria-label","删除此项")
+  del.onclick=()=>{row.remove();dirty=true;sync()}
+  row.append(del);$("costRows").append(row)
+}
+function costs(){
+  return [...document.querySelectorAll(".cost")].map(row=>Object.fromEntries([...row.querySelectorAll("input")].map(i=>[i.dataset.field,i.value.trim()])))
+}
+function costValue(rows){
+  if(!rows.length||$("costRows").querySelector(":invalid")||rows.some(x=>!x.label||!x.rate||!x.hours))return null
+  let cents=0n
+  const scaled=v=>{const [h,f=""]=String(v||"0").split(".");return BigInt(h||0)*100n+BigInt((f+"00").slice(0,2))}
+  for(const r of rows){
+    if(![r.hours,r.rate,r.fee].every(x=>/^\d*(?:\.\d{0,2})?$/.test(x)))return null
+    cents+=(scaled(r.hours)*scaled(r.rate)+50n)/100n+scaled(r.fee)
+  }
+  return (cents/100n).toString()+"."+(cents%100n).toString().padStart(2,"0")
+}
+function stages(){
+  const rows=[
+    ["scope","范围已确认","交付格式、费用、交期、修订范围、素材使用权。"],
+    ["model","装配基准已核对","PS MCP 回读单位、基座、TCP、父级。Windows MCP 检查近景和全景。"],
+    ["first","首件交接已核对","确认抓前、闭爪、抬升、下放、松爪、撤离六个时刻。"]]
+  if(+$("point_count").value||$("mode").value!=="ps")
+    rows.push(["signal","传感器逐项核对","图纸点数独立统计，检查地址、类型、方向、触发和复位。"])
+  if($("mode").value!=="ps")
+    rows.push(["controller","控制器闭环已复现",$("mode").value==="advanced"?"记录 Advanced 实例、RUN、PS 信号监视器和双向回读。":"标明本地软件控制器，验证输入、输出与重复运行。"])
+  rows.push(["cycle","整线已复测","首件、中间件、末件及复位重跑，核对碰撞、数量与节拍。"],
+            ["media","交付内容已核对","核对文档和操作入口，按约定回看最终视频、试听和检查字幕。"],
+            ["safe","发出前已检查","从新目录解压，不依赖原始资源。检查版本、路径及隐私。"])
+  return rows
+}
+function makeGates(records={}){
+  $("gates").replaceChildren()
+  for(const [key,label,help] of stages()){
+    const item=text("div","","gate");item.dataset.gate=key
+    const top=text("div","","row"),s=document.createElement("select")
+    s.setAttribute("aria-label",label)
+    for(const [k,v] of [["todo","待核对"],["ok","有记录"],["fail","需返工"]])s.add(new Option(v,k))
+    s.value=records[key]?.status||"todo"
+    top.append(text("h3",label),s)
+    const input=document.createElement("input");input.value=records[key]?.proof||""
+    input.setAttribute("aria-label",label+"的记录");input.placeholder="证据位置、日期及实际观察"
+    item.append(top,text("p",help,"hint"),input);$("gates").append(item)
+  }
+}
+function records(){
+  return Object.fromEntries([...document.querySelectorAll(".gate")].map(g=>[g.dataset.gate,
+    {status:g.querySelector("select").value,proof:g.querySelector("input").value.trim()}]))
+}
+function data(){
+  const result={...extra,schema:"psflow/1",example:isExample,estimate:costs(),progress:records()}
+  for(const id of ids)result[id]=$(id).value.trim()
+  result.point_count=Number($("point_count").value||0)
+  result.points_unknown=$("point_count").value===""
+  for(const key of ["deliverables","criteria"])result[key]=split(result[key])
+  return result
+}
+function stepTo(n,scroll=true){
+  step=n
+  document.querySelectorAll("[data-step]").forEach(b=>{
+    b.classList.toggle("active",Number(b.dataset.step)===n)
+    if(Number(b.dataset.step)===n)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current")
+  })
+  document.querySelectorAll("[data-page]").forEach(s=>s.hidden=Number(s.dataset.page)!==n)
+  $("draftType").value=["ask","quote","update","handoff"][n]
+  $("back").textContent=n?"← 上一步":"新建空单"
+  $("next").textContent=["下一步　报价排期 →","下一步　制作复测 →","下一步　交付售后 →","保存整份工单 ↓"][n]
+  sync();if(scroll)window.scrollTo({top:0})
+}
+function load(obj){
+  isExample=obj.example===true
+  extra={}
+  for(const k of ["motion","motion_method","signal_method"])if(Object.hasOwn(obj,k))extra[k]=obj[k]
+  for(const id of ids){
+    const val=obj[id]??blank[id]??""
+    $(id).value=Array.isArray(val)?val.join("\n"):val
+  }
+  $("point_count").value=obj.points_unknown?"":obj.point_count??""
+  $("costRows").replaceChildren()
+  for(const row of obj.estimate||[])addCost(row)
+  makeGates(obj.progress||{})
+  initialCode=[$("code").value,$("revision").value].join("/")
+  dirty=false;stepTo(0,false)
+}
+function issues(d){
+  const open=[]
+  if(!d.title)open.push("项目名称")
+  if(!digits.test(d.code)||!digits.test(d.revision))open.push("工单号与修订号")
+  if(!d.goal)open.push("动作顺序和最终去向")
+  if(!d.ps||/待确认|未知/.test(d.ps))open.push("收件方 PS 完整版本")
+  if(d.mode!=="ps"&&!d.tia)open.push("虚拟控制器与工程版本")
+  if(d.mode==="advanced"&&!d.advanced)open.push("Advanced 版本与授权情况")
+  if(d.points_unknown||!$("point_count").validity.valid||(d.mode!=="ps"&&!d.point_count))open.push("图纸点数与控制器接口")
+  if(!d.materials)open.push("现有资料和缺项")
+  if(!d.scope||!d.exclude)open.push("工作范围与排除项")
+  if(!d.deliverables.length)open.push("具体文件名与格式")
+  if(!d.criteria.length)open.push("可以复测的验收条件")
+  if(!d.deadline)open.push("期望完成时间")
+  if(step>=1){
+    if(!d.price||!$("price").validity.valid)open.push("对外报价")
+    if(!d.terms||!d.changes||!d.support)open.push("付款、修改与售后约定")
+  }
+  if(step>=2&&d.request&&!d.approval)open.push("变更确认记录")
+  if(step===3&&(!d.entry||!d.tested||!d.observed||d.fresh!=="pass"))open.push("新目录复测记录")
+  return open
+}
+function message(d,open,done,ready){
+  const name=d.title?"《"+d.title+"》":"这个项目",price=d.price&&$("price").validity.valid?currency(d.price)+" 元":"待确认"
+  const list=d.deliverables.join("、")||"文件清单待核对"
+  const tag=d.example?"【虚构演练】\n":""
+  const gap=open.filter(x=>!["项目名称","工单号与修订号","对外报价","付款、修改与售后约定","新目录复测记录","变更确认记录"].includes(x))
+  const mode=modes[d.mode]
+  const asked=d.goal?"我理解的流程是 "+d.goal:"我想先把动作顺序和最后的摆放效果对齐。"
+  const quote=price==="待确认"?"报价等范围确认后再定。":"这部分报价 "+price+"。"
+  const deliver=d.fresh==="pass"&&ready&&d.entry&&d.tested&&d.observed
+  switch($("draftType").value){
+    case "ask":return tag+"你好，关于"+name+"，"+asked+"\n\n"+(gap.length?"还想跟你确认一下"+gap.slice(0,3).join("、")+"。有现成资料直接发来就行。":
+      "我按"+mode+"来做，交付 "+list+"。验收时看这几项\n"+d.criteria.map((x,i)=>(i+1)+". "+x).join("\n")+"\n你看和你想要的一样吗？")
+    case "quote":return tag+name+"按"+mode+"来做。"+(d.ps?"目标版本为 "+d.ps+"。":"")+"\n"+(d.scope||"范围待确认。")+"\n"+(d.exclude||"")+"\n交付 "+list+"。\n"+quote+
+      (d.deadline?"预计 "+d.deadline+"。":"")+[d.valid?"报价有效期 "+d.valid:"",d.terms,d.changes,d.support].filter(Boolean).map(x=>"\n"+x).join("")
+    case "update":return tag+name+"按"+mode+"推进。"+(done.length?"已记录的进度有"+done.join("、")+"。":"目前还在核对方案和资料。")+
+      (ready?"交付前还会用新目录核对打开方式。":"待核对的部分会单独复测，有结果后再说明实际能跑到哪一步。")
+    case "change":return tag+"关于"+name+"这次调整，"+(d.request||"麻烦把需要改的动作和要保留的效果一起列一下。")+"\n"+(d.impact||"我先核对影响的文件、工时和交期。")+"\n新增部分等你确认后再安排。"
+    case "handoff":return tag+(deliver?name+" "+d.revision+" 的打开方法如下。\n"+d.entry+"\n\n本次验证环境为 "+d.tested+"。\n"+d.observed+"\n文件包括 "+list+"。"+(d.support?"\n"+d.support:""):
+        "这版还在做交付前复测。"+(d.fresh==="fail"?"新目录复现时发现了问题，修好后我会从头再跑一遍。":"等打开步骤、实际运行结果和版本核对齐了，我会随文件附上说明。"))
+    case "support":return tag+(d.resolution?"这次调整的情况如下。\n"+d.resolution:"收到。我先按同一个版本排查。方便的话，告诉我用的是哪个包、软件版本，以及报错前最后点了哪里。看到错误提示时截第一条就够了，不用把整个工程传回来。")
+  }
+}
+function sync(){
+  const d=data(),open=issues(d)
+  $("exampleNotice").hidden=!isExample
+  document.querySelectorAll(".plc").forEach(e=>e.hidden=d.mode==="ps")
+  document.querySelectorAll(".adv").forEach(e=>e.hidden=d.mode!=="advanced")
+  $("orderNo").textContent=(d.code||"—")+"  /  "+(d.revision||"—")
+  $("orderName").textContent=d.title||"新仿真项目"
+  $("modeName").textContent=modes[d.mode]
+  $("publicPrice").textContent=d.price&&$("price").validity.valid?currency(d.price):"待核算"
+  const sum=costValue(d.estimate)
+  $("sum").textContent=sum===null?"待填完整":currency(sum)
+  const rows=stages(),valid=rows.filter(([k])=>d.progress[k]?.status==="ok"&&d.progress[k].proof).map(x=>x[1])
+  const failed=rows.filter(([k])=>d.progress[k]?.status==="fail").length
+  const ready=valid.length===rows.length
+  $("gateSummary").textContent="已有记录 "+valid.length+" / "+rows.length+" 项，有 "+failed+" 项需返工。勾选后还需写明佐证。"
+  $("missing").textContent=open.length+" 项"
+  $("todoTitle").textContent=open.length?"优先确认":"接下来"
+  const tasks=open.length?open.slice(0,4):[["确认动作与范围后再核价。","核对报价草稿和排期条件。",ready?"解压到新目录，按说明复现。":"逐项记录制作和复测结果。","保存工单和最终版校验值。"][step]]
+  $("todo").replaceChildren(...tasks.map(s=>text("li",s,open.length?"":"good")))
+  $("preview").textContent=message(d,open,valid,ready)
+}
+function download(file,body,type){
+  const url=URL.createObjectURL(new Blob([body],{type:type+";charset=utf-8"}))
+  const a=document.createElement("a");a.href=url;a.download=file;document.body.append(a);a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),15000)
+}
+function save(){
+  const d=data()
+  if(![d.code,d.revision].every(x=>digits.test(x)))return toast("工单号和修订号请用字母数字开头，可含 - 和 _。")
+  const invalid=document.querySelector("#work :invalid")
+  if(invalid){stepTo(Number(invalid.closest("section").dataset.page));invalid.reportValidity();return}
+  download(d.code+"-"+d.revision+".json",JSON.stringify(d,null,2),"application/json")
+  dirty=false;toast("已请求下载本机工单。请确认文件已保存，内部报价请勿外发。")
+}
+$("save").onclick=save
+$("notes").onclick=()=>{
+  const d=data()
+  const lines=["# "+d.title+" · 内部纪要",d.code+" / "+d.revision+(d.example?" · 虚构演练":""),"## 范围",modes[d.mode],d.goal,d.materials,d.scope,d.exclude,d.deadline,
+    "## 验收与交付",...d.criteria.map(x=>"- "+x),...d.deliverables.map(x=>"- "+x),
+    "## 内部核算与条款","内部试算 "+$("sum").textContent+"，对外报价 "+$("publicPrice").textContent,d.terms,d.changes,d.support,
+    "## 复测进度",...stages().map(([k,n])=>n+"　"+({todo:"待核对",ok:"有记录",fail:"需返工"}[d.progress[k].status])+"　"+(d.progress[k].proof||"缺佐证")),
+    "## 变更",d.request,d.impact,d.approval,"## 交付复现",d.tested,d.entry,d.observed,d.checksum,"新目录复测　"+$("fresh").selectedOptions[0].textContent,
+    "## 验收与售后",d.accepted,d.issue,d.resolution,d.lesson]
+  download("internal-notes.md",lines.filter(Boolean).join("\n\n"),"text/markdown")
+}
+$("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText($("preview").textContent);toast("已复制客户草稿，请核对后再发。")}
+  catch{const r=document.createRange();r.selectNodeContents($("preview"));getSelection().removeAllRanges();getSelection().addRange(r);toast("文字已选中，请按 Ctrl+C 复制。")}
+}
+const replaceOK=()=>!dirty||confirm("本页有未保存的改动，确定替换吗？")
+$("load").onclick=()=>$("open").click()
+$("open").onchange=async e=>{
+  const f=e.target.files[0];e.target.value=""
+  if(!f||!replaceOK())return
+  try{
+    if(f.size>2000000)throw Error()
+    const d=JSON.parse((await f.text()).replace(/^\uFEFF/,""))
+    if(d.schema!=="psflow/1"||!Object.hasOwn(modes,d.mode)||!Array.isArray(d.estimate)||d.estimate.length>100||
+       !d.estimate.every(v=>v&&typeof v=="object")||!Array.isArray(d.criteria)||!Array.isArray(d.deliverables))throw Error()
+    load(d);toast("工单已载入，数据只在此页编辑。")
+  }catch{toast("未导入。请选择接单台导出的 JSON，大小不超过 2 MB。")}
+}
+$("addCost").onclick=()=>{if(costs().length>=100)return toast("最多填写 100 项");addCost();dirty=true;sync()}
+$("sample").onclick=()=>{if(replaceOK())load(example)}
+$("back").onclick=()=>{if(step)stepTo(step-1);else if(replaceOK())load(blank)}
+$("next").onclick=()=>step===3?save():stepTo(step+1)
+$("draftType").onchange=sync
+document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>stepTo(Number(b.dataset.step)))
+$("work").addEventListener("input",e=>{
+  dirty=true
+  if(["mode","point_count","ps","tia","advanced","criteria","deliverables","goal","scope","materials","exclude"].includes(e.target.id)){
+    if(["mode","point_count"].includes(e.target.id)||Object.values(records()).some(r=>r.status!=="todo"||r.proof))makeGates()
+    $("fresh").value="pending"
+  }
+  if(["revision","code"].includes(e.target.id)&&initialCode!==[$("code").value,$("revision").value].join("/")){
+    makeGates();$("fresh").value="pending";$("checksum").value=""
+  }
+  sync()
+})
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}})
+load(blank)
+</script>
+</body></html>

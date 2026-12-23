@@ -73,10 +73,10 @@ def new(folder, info, sources=()):
     count = info.get("point_count",0)
     job = dict(schema="psflow/1", title=info["title"], code=info.get("code","PS001"),
                revision=info.get("revision","R01"), mode=mode, point_count=count,
-               points_unknown=info.get("points_unknown",False),
+               points_unknown=info.get("points_unknown","point_count" not in info),
                environment={k:info.get(k,"") for k in ("ps","tia","advanced")},
                deliverables=info.get("deliverables",[]), criteria=info.get("criteria",[]),
-               motion_method=info.get("motion_method","trace"), motion=info.get("motion"),
+               motion_method=info.get("motion_method","trace"), motion=info.get("motion"), assembly=info.get("assembly"),
                signal_method=info.get("signal_method","direct" if mode!="ps" else "manual"),
                signals={"point_count":count, "compare_all":True} if count and mode!="ps" else None,
                videos={}, example=info.get("example",False))

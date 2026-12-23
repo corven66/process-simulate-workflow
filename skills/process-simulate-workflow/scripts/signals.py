@@ -160,7 +160,7 @@ def audit(config, folder, report):
             shadow = off.get(detector, [])
             if len(shadow) != 1 or detector in ps or shadow[0]["type"].upper() != key[-1]:
                 report.add("IO_INTERNAL", f"{pid} 内部检测器 {detector} 缺失、重名、类型错误或被外发")
-    report.info("IO_RECONCILE", f"要求 {count} 点，启用 PS 信号 {len(ps)} 条，控制器 {len(plc)} 条。"
+    report.info("IO_RECONCILE", f"要求 {count} 点，地址有效的启用 PS 符号 {len(ps)} 个，控制器有效符号 {len(plc)} 个。"
                 + ("全表同名比对。" if compare else "仅比对约定输入，仍检查表内地址。"))
     if (folder / "probes.csv").exists():
         probes(planned, folder / "probes.csv", report)

@@ -256,7 +256,7 @@ function stepTo(n,scroll=true){
 function load(obj){
   isExample=obj.example===true
   extra={}
-  for(const k of ["motion","motion_method","signal_method"])if(Object.hasOwn(obj,k))extra[k]=obj[k]
+  for(const k of ["motion","motion_method","signal_method","assembly"])if(Object.hasOwn(obj,k))extra[k]=obj[k]
   for(const id of ids){
     const val=obj[id]??blank[id]??""
     $(id).value=Array.isArray(val)?val.join("\n"):val

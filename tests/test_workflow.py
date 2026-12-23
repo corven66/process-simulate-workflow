@@ -1,6 +1,5 @@
 """Regression tests. All jobs, XML fragments and samples are fabricated here."""
 import contextlib
-import csv
 import io
 from pathlib import Path
 import sys
@@ -341,6 +340,32 @@ class Work(unittest.TestCase):
         self.assertEqual(2,self.run_cli("check",self.folder))
         self.assertEqual(2,self.run_cli("pack",self.folder))
         self.assertFalse((self.folder/"releases/PS001-R01").exists())
+
+    def test_no_files_yet_vs_missing_one(self):
+        self.run_cli("new",self.folder,"--brief",ROOT/"examples/brief.json")
+        self.check("DELIVERY","TODO")
+        self.assertEqual(4,len(list((self.folder/"internal").glob("*.md"))))
+        (self.d/"操作说明.txt").write_text("only one file",encoding="utf8")
+        self.check("DELIVERY","FAIL")
+
+    def test_unknown_point_count_and_explicit_zero_differ(self):
+        self.run_cli("new",self.folder,"--title","Please count")
+        self.check("POINTS_UNKNOWN","TODO")
+        second=self.root/"no-sensors"
+        self.run_cli("new",second,"--title","No points","--points","0")
+        self.assertNotIn("POINTS_UNKNOWN",psflow.audit(second).counts)
+
+    def test_missing_review_proof(self):
+        self.make()
+        (self.e/"虚构记录.txt").unlink()
+        self.check("REVIEW")
+
+    def test_stale_job_after_pack(self):
+        self.signed()
+        self.job["title"]="Another order"
+        dump(self.folder/"job.json",self.job)
+        with self.assertRaises(ValueError):
+            self.run_cli("release",self.folder)
 
     def test_hidden_failure_is_not_lost(self):
         r=Report()

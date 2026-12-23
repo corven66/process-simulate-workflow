@@ -13,9 +13,10 @@ import threading
 import time
 from pathlib import Path
 
+import assembly
 import motion
 import signals
-from common import digest, dump, local, read_json, require, table
+from common import digest, dump, local, read_json, read_rows, require
 
 
 def invoke(executable, pid, body, timeout):
@@ -92,7 +93,7 @@ def prepare(temp, cfg):
 
 def capture(a):
     require(a.offline_copy, "仅可对未连接控制器的离线测试副本运行，确认后加 --offline-copy")
-    require(a.pid > 0 and (a.motion or a.signals), "指定 PID 以及 --motion 或 --signals")
+    require(a.pid > 0 and (a.motion or a.signals or a.assembly), "指定 PID 和需要的采样项目")
     require(a.bridge and Path(a.bridge).is_absolute(), "用 --bridge 或 PS_MCP_BRIDGE 指定可信本地桥接的绝对路径")
     exe = Path(a.bridge).resolve(strict=True)
     require(exe.is_file() and exe.suffix.lower()==".exe", "需要桥接程序的完整 .exe 路径")
@@ -103,12 +104,14 @@ def capture(a):
     evidence = local(order, "evidence")
     evidence.mkdir(exist_ok=True)
     outputs = {}
+    if a.assembly:
+        outputs["assembly.csv"] = assembly.ACTUAL
     if a.signals:
         outputs["ps.csv"] = signals.SIGNALS
     if a.motion:
         outputs["poses.csv"] = motion.POSE
         outputs["gaps.csv"] = motion.GAPS
-    stamp = "readback-" + ("both" if a.signals and a.motion else "motion" if a.motion else "signals") + ".json"
+    stamp = "readback-" + "-".join(k for k in ("assembly","motion","signals") if getattr(a,k)) + ".json"
     for name in [*outputs, stamp]:
         require(not local(evidence, name).exists(), f"已有 {name}，请先将旧采样移到上一版工单")
     before = digest(study), digest(job)
@@ -120,14 +123,15 @@ def capture(a):
         encode = lambda path: base64.b64encode(str(path).encode("utf-8")).decode("ascii")
         tokens = dict(STUDY=encode(study), OUT=encode(temp), PID=str(a.pid),
                       MOTION=str(a.motion).lower(), SIGNALS=str(a.signals).lower(),
+                      ASSEMBLY=str(a.assembly).lower(), ASSEMBLY_HEADER=assembly.ACTUAL.replace(" ",","),
                       POSE=motion.POSE.replace(" ", ","))
         for name, value in tokens.items():
             code = code.replace("__"+name+"__", value)
         invoke(exe, a.pid, code, a.timeout)
         require(before == (digest(study), digest(job)), "采样期间文件发生变化，结果未采用")
         for name, fields in outputs.items():
-            rows = table(temp/name, fields, allow_empty=name=="gaps.csv")
-            print(name, len(rows))
+            count = sum(1 for _ in read_rows(temp/name, fields, allow_empty=name=="gaps.csv"))
+            print(name, count)
         dump(temp/stamp, dict(study_sha256=before[0], job_sha256=before[1],
                               files={k: digest(temp/k) for k in outputs}))
         for name in [*outputs, stamp]:
@@ -141,6 +145,7 @@ if __name__ == "__main__":
     p.add_argument("--pid", required=True, type=int)
     p.add_argument("--study", required=True, type=Path)
     p.add_argument("--bridge", default=os.environ.get("PS_MCP_BRIDGE"))
+    p.add_argument("--assembly", action="store_true")
     p.add_argument("--motion", action="store_true")
     p.add_argument("--signals", action="store_true")
     p.add_argument("--timeout", type=int, default=300)

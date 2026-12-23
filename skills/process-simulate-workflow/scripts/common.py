@@ -105,6 +105,10 @@ def dump(path, obj):
 
 
 def table(path, columns, *, allow_empty=False):
+    return list(read_rows(path, columns, allow_empty=allow_empty))
+
+
+def read_rows(path, columns, *, allow_empty=False):
     path = Path(path)
     with path.open(encoding="utf-8-sig", newline="") as f:
         rd = csv.DictReader(f, strict=True)
@@ -113,13 +117,13 @@ def table(path, columns, *, allow_empty=False):
                 f"{path.name} 表头缺失、为空或重名")
         missing = set(columns.split()) - set(header)
         require(not missing, f"{path.name} 缺列 {sorted(missing)}")
-        rows = []
+        any_rows = False
         for row in rd:
             require(None not in row and None not in row.values(),
                     f"{path.name} 第 {rd.line_num} 行列数不符")
-            rows.append({k: v.strip() for k, v in row.items()})
-        require(rows or allow_empty, f"{path.name} 没有记录")
-        return rows
+            any_rows = True
+            yield {k: v.strip() for k, v in row.items()}
+        require(any_rows or allow_empty, f"{path.name} 没有记录")
 
 
 def save_table(path, header, rows):

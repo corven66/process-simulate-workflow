@@ -7,6 +7,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import assembly
 import motion
 import orders
 import parcel
@@ -36,6 +37,10 @@ def audit(folder):
                 report.pending("PLC_VERSION",f"缺少已约定的 {k} 版本")
     if job["motion_method"]=="trace" and not job.get("motion"):
         report.pending("MOVE_PLAN","填写工件、时序、坐标、父级和限值。手工验收需在 motion_method 明示并补证。")
+    if job.get("assembly"):
+        report.check("ASSEMBLY",assembly.audit,job["assembly"],job.get("motion"),evidence,report)
+    elif (evidence/"assembly.csv").exists():
+        report.pending("ASSEMBLY_PLAN","已读整站组件，待指定 assembly 数量、公差和独立装配清单")
     if job.get("motion"):
         report.check("MOVE_DATA",motion.audit,job["motion"],evidence,report)
     if job["mode"]!="ps" and not job["point_count"]:
@@ -57,6 +62,8 @@ def audit(folder):
     report.check("REVIEW",orders.review,folder,job,report)
     if not job["deliverables"]:
         report.pending("DELIVERY","尚未填写 job.json 的 deliverables 文件名")
+    elif not parcel.files(local(folder,"delivery")):
+        report.pending("DELIVERY","已列交付清单，文件待制作或尚未放进 delivery 目录")
     else:
         parcel_data=report.check("DELIVERY",parcel.inventory,local(folder,"delivery"),job["deliverables"])
         if parcel_data:
@@ -154,7 +161,8 @@ def plan(folder):
         times,_ = motion.plan(job["motion"])
         save_table(local(folder,"reports/times.csv"),"time_s",[[f"{t:.7f}"] for t in times])
         print("应采",len(times),"个时刻")
-    for name,header in [("points",signals.POINTS),("ps",signals.SIGNALS),("plc",signals.TAGS),
+    for name,header in [("assembly_plan",assembly.DESIGN),("assembly",assembly.ACTUAL),
+                        ("points",signals.POINTS),("ps",signals.SIGNALS),("plc",signals.TAGS),
                         ("probes",signals.PROBES),("poses",motion.POSE),("gaps",motion.GAPS)]:
         save_table(local(folder,f"reports/{name}.template.csv"),header,[])
 
@@ -173,7 +181,7 @@ def main(argv=None):
             src.add_argument("--title")
             p.add_argument("--code",default="PS001")
             p.add_argument("--mode",choices=orders.MODE,default="ps")
-            p.add_argument("--points",type=int,default=0)
+            p.add_argument("--points",type=int,help="从图纸独立计数，无点位明确填 0")
             p.add_argument("--source",type=Path,action="append",default=[])
     p=cmds.add_parser("verify",help="独立验包，支持核对外部留存的 SHA-256 和展开到新目录")
     p.add_argument("archive",type=Path)
@@ -202,7 +210,7 @@ def main(argv=None):
             dump(a.json,dict(status=r.status,resources=data,items=r.items))
         return publish_report(r)
     elif a.action=="new":
-        info=read_json(a.brief) if a.brief else dict(title=a.title,code=a.code,mode=a.mode,point_count=a.points)
+        info=read_json(a.brief) if a.brief else dict(title=a.title,code=a.code,mode=a.mode,point_count=a.points or 0,points_unknown=a.points is None)
         if a.brief:
             require(info["schema"]=="psflow/1","请使用工作台导出的完整 JSON")
         job=orders.new(a.folder,info,a.source)

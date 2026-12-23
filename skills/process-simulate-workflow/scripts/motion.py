@@ -17,7 +17,7 @@ def frame(row, prefix=""):
     values = [num(row[prefix + k], prefix+k) for k in AXES.split()]
     p, x, y = values[:3], values[3:6], values[6:]
     require(max(abs(dot(x, x)-1), abs(dot(y, y)-1), abs(dot(x, y))) < 0.0001,
-            f"{row['object']} 的坐标系不正交或未归一化")
+            f"{row.get('object', row.get('name','未命名'))} 的坐标系不正交或未归一化")
     z = [x[j]*y[k] - x[k]*y[j] for j,k in ((1,2),(2,0),(0,1))]
     return p, (x,y,z)
 

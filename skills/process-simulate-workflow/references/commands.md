@@ -117,6 +117,33 @@ python "$tools/ps_capture.py" $job --pid 12345 --study "D:\测试副本\Cell.psz
 
 ## 5　证据与打包
 
+在接单页选择打包方式，或修改 `job.json` 的 `handoff` 字段。旧工单未填时默认 `standard`。新增检查项后先运行 `plan`，对照生成的 `reports/review.next.csv` 复核 `review.csv`。保留旧修订与原始证据。
+
+| handoff | 对直接列入交付清单的 PSZ 做什么 | ZIP 中的清单 |
+|---|---|---|
+| `standard` | 检查独立内嵌，逐个生成单文件复测副本 | 包内 |
+| `library` | 允许从 PSZ 同级目录解析相对库，清单须列全每个模型文件 | 包内 |
+| `course` | 独立内嵌加三项包检查 | 仅在工单内保留 |
+
+单独试查时，第一条按单发要求检查，第二条允许随包库。两者的区别见[实例匹配说明](portable.md)。`check` 会按工单自动选择。嵌套在其他交付 ZIP 里的研究需先解压单独检查。
+
+```powershell
+python $flow inspect "../试开/工程/Cell.psz"
+python $flow inspect "../试开/工程/Cell.psz" --with-library
+```
+
+三项包配置示例，以下两项合并到实际工单中。
+
+```json
+{
+  "handoff": "course",
+  "deliverables": ["工程/Cell.psz", "任务书与说明书.docx", "固定机位.mp4"]
+}
+```
+
+工程目录下只允许一个直属 PSZ，配套模型可另列 JT、XML、BMP 的相对路径。Word 检查压缩结构与正文条目，MP4 需要 `ffprobe` 读取到 1920×1080，三项模式下不能用 `manual` 跳过。固定机位、动作完整性、Word 图片和说明文字仍要人工核对。内部复盘、脚本和校验清单都不放进三项包。
+
+
 `review.csv` 保留生成的编号与原条款。每行填写 `verdict` 为 `TODO`、`FAIL` 或 `PASS`。通过时填写 `proof` 及 `observation`，例如 `回放/抓取记录.txt` 和“第 2 件松爪后测得 Z 保持 72 mm，第二次启动仍正确”。脚本能查文件及填写完整性，无法代替人判断证据真假。
 
 ```powershell
@@ -125,15 +152,24 @@ python $flow check $job
 python $flow pack $job
 ```
 
-- `inspect` 读取含一份 `.psz` 和 `Library.zip` 的独立包。检查 `PmReferenceFile` 的相对引用、COJT 目录下 JT 和 TuneData、外部路径与压缩错误。只识别有限的未实例化原型引用链，列表仍需人工核对。未知包结构返回待核实。切勿用改扩展名伪造兼容性。
+- 对于 PSZX，`inspect` 读取含一份 `.psz` 和 `Library.zip` 的独立包。检查 `PmReferenceFile` 的相对引用、COJT 目录下 JT 和 TuneData、外部路径与压缩错误。只识别有限的未实例化原型引用链，列表仍需人工核对。未知包结构返回待核实。切勿用改扩展名伪造兼容性。
 - 缺失资源优先补齐并重包。确属未使用的历史项，需先核对对象树及重开结果，再按单条记录到 `evidence/unused.csv`。表头用 `package,reference,reason,proof`，分别是包文件名、检查报告的相对引用、原因和独立证据路径。不能用它排除在用资源。
 - 视频可在 `job.json` 的 `videos` 里按交付相对路径设置 `{"演示.mp4":{"min_s":40,"audio":"none","no_subtitle_track":true}}`。音轨可选 `none`、`required`、`either`。烧录文字、配音是否清楚、动作有无剪掉，需要回看。无探测器又有完整人工记录时，可注明 `{"manual":true}` 并在验收表注明限制。
-- `pack` 通过才生成 `releases/工单号-修订号/`。清单文件 `MANIFEST.json` 只包含工单号、修订、运行模式、演练标记和交付文件摘要。实际项目在 `clean/` 中按 [独立复测步骤](handoff.md) 打开。内置清单用于一致性核对，单独留存的整包摘要用于确认拿到的是同一版。
+- `pack` 通过才生成 `releases/工单号-修订号/`。标准包及配套库包的 `MANIFEST.json` 只包含工单号、修订、运行模式、演练标记和交付文件摘要。实际项目在 `clean/` 中按 [独立复测步骤](handoff.md) 打开。内置清单用于一致性核对，单独留存的整包摘要用于确认拿到的是同一版。
+- 对独立 PSZ，另用新进程打开 `solo/<编号>/` 里的副本。关闭且不要保存改动。在 `reopen.json` 的 `solo` 对应文件项中分别填 `result`、`observation` 和相对 `proof/` 的证据文件名 `proof`。保持摘要原样。放行时再次检查副本与包内文件摘要、目录是否夹带文件、证据是否存在。用单独进程、隔离库、检查设备类型与完整播放由操作者执行并留证。
 - 将真实复测文件置于同级 `proof/`，填写 `reopen.json` 的 `tested_version`、`entry`、`observation`、`proof`（相对 `proof/` 的文件名）和 `result`。只有目标条件实测通过才填 `PASS`，保留原 `zip_sha256`。
 
 ```powershell
 python $flow release $job
+# 标准包、配套库包
 python $flow verify "$job/releases/PS017-R01/approved/PS017-R01.zip" --out "../独立复查-新目录"
 ```
 
 `verify` 可加 `--sha256` 和先前独立留存的整包摘要。禁止覆盖已存在的解压目录。修改了工单、交付内容或原始证据后，旧候选包不得沿用，更新修订号重新验证。`release` 只在本地生成放行副本，发送和收款另行确认。
+
+三项包验包时使用保存在工单里的原始 `baseline.json`，不要给客户补塞清单。基准文件和复测证据需单独保管。
+
+```powershell
+$stage = "$job/releases/PS017-R01"
+python $flow verify "$stage/approved/PS017-R01.zip" --baseline "$stage/baseline.json"
+```

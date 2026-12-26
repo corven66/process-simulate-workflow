@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import shutil
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ import motion
 import orders
 import parcel
 import signals
+import study
 from common import Report, digest, dump, ident, link, local, read_json, require, save_table, table
 
 
@@ -67,15 +69,23 @@ def audit(folder):
     else:
         parcel_data=report.check("DELIVERY",parcel.inventory,local(folder,"delivery"),job["deliverables"])
         if parcel_data:
+            handoff = job.get("handoff", "standard")
+            if handoff == "course":
+                report.check("COURSE", parcel.course, folder/"delivery", parcel_data)
             for rel in parcel_data:
                 path=local(folder/"delivery",rel)
-                if path.suffix.lower()==".pszx":
-                    details=report.check("PS_ARCHIVE",parcel.inspect,path,report,evidence)
+                if path.suffix.lower() in {".psz", ".pszx"}:
+                    if path.suffix.lower() == ".psz":
+                        details = report.check("PS_ARCHIVE", study.inspect, path, report, handoff == "library")
+                    else:
+                        details = report.check("PS_ARCHIVE", parcel.inspect, path, report, evidence)
                     if details is not None:
                         dump(local(folder/"reports","resources-"+parcel_data[rel][:12]+".json"), details)
                 if path.suffix.lower() in orders.VIDEO:
                     options=job.get("videos",{}).get(rel,{})
-                    if options.get("manual") is True:
+                    if handoff == "course":
+                        options = dict(options, full_hd=True)
+                    if options.get("manual") is True and handoff != "course":
                         report.info("VIDEO_MANUAL", f"{rel} 按工单人工检查，未核视频流")
                     else:
                         report.check("VIDEO_DATA",parcel.video,path,options,report)
@@ -105,6 +115,17 @@ def snapshot(folder, job):
     return {"manifest":manifest, "internal":record}
 
 
+def solo_files(job, manifest):
+    if job.get("handoff") == "library":
+        return {}
+    return {rel: h for rel, h in manifest["sha256"].items() if rel.lower().endswith(".psz")}
+
+
+def solo_copy(stage, rel):
+    slot = hashlib.sha256(rel.encode("utf-8")).hexdigest()[:16]
+    return local(stage, "solo/" + slot + "/" + Path(rel).name)
+
+
 def trial(folder, job):
     code = job["code"]+"-"+job["revision"]
     stage = local(folder,"releases/"+code)
@@ -112,12 +133,21 @@ def trial(folder, job):
     stage.mkdir(parents=True)
     record = snapshot(folder,job)
     archive = stage/(code+".zip")
-    digest_zip=parcel.build(folder/"delivery",archive,record["manifest"])
+    detached = job.get("handoff") == "course"
+    digest_zip=parcel.build(folder/"delivery",archive,record["manifest"],detached=detached)
     require(record==snapshot(folder,job), "打包时文件发生变化，请重新生成版本")
     dump(stage/"baseline.json",dict(record,zip_sha256=digest_zip))
-    parcel.verify(archive, record["manifest"], stage/"clean")
+    parcel.verify(archive, record["manifest"], stage/"clean", detached=detached)
+    solo = {}
+    for rel, sha in solo_files(job, record["manifest"]).items():
+        isolated = solo_copy(stage, rel)
+        isolated.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local(stage/"clean", rel), isolated)
+        require(digest(isolated) == sha, "单文件副本校验失败")
+        solo[rel] = dict(sha256=sha, result="TODO", observation="", proof="")
+        print("请用独立 PS 进程单独重开", isolated)
     dump(stage/"reopen.json",dict(zip_sha256=digest_zip, tested_version="", entry="",
-         observation="", result="TODO", proof=""))
+         observation="", result="TODO", proof="", solo=solo))
     print(f"候选包已核对，尚未放行。请隔离原目录和库，使用 {stage/'clean'} 复测。")
     print(f"记录 {stage/'reopen.json'}，将复测证据单独放入 {stage/'proof'}。")
     (stage/"proof").mkdir()
@@ -138,13 +168,26 @@ def release(folder, job):
     require(reopen["zip_sha256"]==baseline["zip_sha256"]==digest(archive), "验收记录与候选包不符")
     require(baseline==dict(snapshot(folder,job),zip_sha256=reopen["zip_sha256"]),
             "候选包生成后工单、证据或交付物发生变化，请升版重验")
-    parcel.verify(archive,baseline["manifest"])
+    parcel.verify(archive, baseline["manifest"], detached=job.get("handoff") == "course")
+    expected = solo_files(job, baseline["manifest"])
+    require(set(reopen.get("solo", {})) == set(expected), "单文件复测清单不符")
+    proof_hashes = {}
+    for rel, sha in expected.items():
+        row = reopen["solo"][rel]
+        require(row["result"] == "PASS", f"{rel} 未完成单文件重开")
+        ident(row["observation"], "独立重开结果")
+        copy = solo_copy(stage, rel)
+        require(parcel.files(copy.parent) == [copy.name] and row["sha256"] == sha == digest(copy),
+                f"{rel} 单文件复测目录混入其他文件或工程已改动")
+        evidence = local(local(stage, "proof"), row["proof"])
+        require(evidence.is_file() and evidence.stat().st_size, f"{rel} 缺独立重开证据")
+        proof_hashes[rel] = digest(evidence)
     out=local(stage,"approved" if not job.get("example") else "example-only")
     out.mkdir()
     dest=out/archive.name
     shutil.copyfile(archive,dest)
     require(digest(dest)==baseline["zip_sha256"],"放行副本校验失败")
-    dump(stage/"receipt.json",dict(reopen,proof_sha256=digest(proof),zip_name=dest.name))
+    dump(stage/"receipt.json",dict(reopen,proof_sha256=digest(proof),solo_proofs=proof_hashes,zip_name=dest.name))
     print(("仅演练，禁止当作实际交付 " if job.get("example") else "已按既有复测记录放行，尚未发送 ") + str(dest))
     print("SHA-256",baseline["zip_sha256"])
     return dest
@@ -187,7 +230,9 @@ def main(argv=None):
     p.add_argument("archive",type=Path)
     p.add_argument("--out",type=Path)
     p.add_argument("--sha256")
-    p=cmds.add_parser("inspect",help="查看 PSZX 的相对资源与库文件")
+    p.add_argument("--baseline", type=Path, help="三项包留存的内部 baseline.json")
+    p=cmds.add_parser("inspect",help="检查 PSZ 内嵌实例或 PSZX 配套模型")
+    p.add_argument("--with-library", action="store_true", help="允许 PSZ 按其所在目录解析随包库")
     p.add_argument("archive",type=Path)
     p.add_argument("--json",type=Path)
     p=cmds.add_parser("tia",help="从一个或多个 TIA 变量表 XML 生成 plc.csv")
@@ -200,11 +245,20 @@ def main(argv=None):
     elif a.action=="verify":
         h=digest(a.archive)
         require(not a.sha256 or h==a.sha256.lower(),"外部留存的 SHA-256 不符")
-        data=parcel.verify(a.archive,output=a.out)
+        if a.baseline:
+            baseline = read_json(a.baseline)
+            require(h == baseline["zip_sha256"], "与留存的三项包摘要不符")
+            data = parcel.verify(a.archive, baseline["manifest"], a.out, detached=True)
+        else:
+            data=parcel.verify(a.archive,output=a.out)
         print("压缩包与清单相符",len(data["sha256"]),"个文件 · SHA-256",h)
     elif a.action=="inspect":
         r=Report()
-        data=r.check("PS_ARCHIVE",parcel.inspect,a.archive,r)
+        if a.archive.suffix.lower() == ".psz":
+            data = r.check("PS_ARCHIVE", study.inspect, a.archive, r, a.with_library)
+        else:
+            require(not a.with_library, "--with-library 仅适用于 PSZ")
+            data=r.check("PS_ARCHIVE",parcel.inspect,a.archive,r)
         if a.json:
             require(not a.json.exists() and not link(a.json),"输出文件已存在，请换新路径")
             dump(a.json,dict(status=r.status,resources=data,items=r.items))

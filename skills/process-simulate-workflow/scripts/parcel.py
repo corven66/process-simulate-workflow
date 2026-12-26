@@ -190,6 +190,8 @@ def video(path, spec, report):
     streams = data["streams"]
     screen = next((s for s in streams if s["codec_type"]=="video"), None)
     require(screen and screen["width"] and screen["height"], "视频中缺有效画面流")
+    if spec.get("full_hd"):
+        require((screen["width"], screen["height"]) == (1920, 1080), f"{path.name} 要求 1920×1080")
     audio = any(s["codec_type"]=="audio" for s in streams)
     sec = num(data["format"]["duration"], "视频时长", minimum=0.001)
     require(sec >= num(spec.get("min_s", 0), minimum=0), f"{path.name} 时长过短 {sec} s")
@@ -200,6 +202,22 @@ def video(path, spec, report):
         require(not any(s["codec_type"]=="subtitle" for s in streams), "含字幕轨")
     report.info("VIDEO", f"{path.name} · {screen['width']}×{screen['height']} · {sec:g} s · "
                 f"音轨 {'有' if audio else '无'}。须另看首尾、动作和烧录字幕并听音。")
+
+
+def course(folder, names):
+    """One PS folder, one Word report and one MP4. Only model assets under the PS folder."""
+    docs = [n for n in names if "/" not in n and n.lower().endswith(".docx")]
+    movies = [n for n in names if "/" not in n and n.lower().endswith(".mp4")]
+    studies = [n for n in names if n.count("/") == 1 and n.lower().endswith(".psz")]
+    require(len(docs) == len(movies) == len(studies) == 1, "三项包需工程目录下一个 PSZ、顶层一个 Word 和一个 MP4")
+    prefix = studies[0].split("/")[0] + "/"
+    assets = set(names) - set(docs + movies + studies)
+    for name in assets:
+        require(name.startswith(prefix) and Path(name).suffix.lower() in {".jt", ".xml", ".bmp"},
+                f"非约定模型文件 {name}")
+    with checked_zip(local(folder, docs[0])) as (doc, parts):
+        require(doc.testzip() is None and all(k in parts and parts[k].file_size
+                for k in ("word/document.xml", "[Content_Types].xml")), "说明书缺正文或压缩包损坏")
 
 
 def inventory(folder, names):
@@ -216,10 +234,14 @@ def inventory(folder, names):
     return result
 
 
-def verify(path, expected=None, output=None):
+def verify(path, expected=None, output=None, *, detached=False):
     with checked_zip(path) as (archive, contents):
-        require(MANIFEST in contents and contents[MANIFEST].file_size <= 8*1024**2, "缺交付清单或清单过大")
-        data = json.loads(archive.read(MANIFEST).decode("utf-8"), object_pairs_hook=pairs)
+        if detached:
+            require(expected is not None and MANIFEST not in contents, "三项包需要包外基准清单")
+            data = expected
+        else:
+            require(MANIFEST in contents and contents[MANIFEST].file_size <= 8*1024**2, "缺交付清单或清单过大")
+            data = json.loads(archive.read(MANIFEST).decode("utf-8"), object_pairs_hook=pairs)
         hashes = data["sha256"]
         require(isinstance(hashes,dict) and hashes and MANIFEST not in hashes, "无效文件清单")
         require(set(hashes)==set(contents)-{MANIFEST}, "ZIP 文件集合与清单不同")
@@ -244,11 +266,12 @@ def verify(path, expected=None, output=None):
     return data
 
 
-def build(folder, target, manifest):
+def build(folder, target, manifest, *, detached=False):
     require(not target.exists(), f"{target.name} 已存在，请保留历史并升级修订号")
     with ZipFile(target, "x", ZIP_DEFLATED, compresslevel=3) as z:
         for name in manifest["sha256"]:
             z.write(local(folder,name),name)
-        z.writestr(MANIFEST,json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
-    verify(target, manifest)
+        if not detached:
+            z.writestr(MANIFEST,json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
+    verify(target, manifest, detached=detached)
     return digest(target)

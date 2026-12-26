@@ -75,6 +75,11 @@ footer{padding-block:18px;border-top:1px solid var(--line);color:var(--sub);font
 <div class="grid">
 <label>本次包含<textarea id="scope" rows="3" placeholder="几台机器人、几种工件、是否需要教学"></textarea></label>
 <label>本次不含<textarea id="exclude" rows="3" placeholder="例如　现场调试、额外版本验证"></textarea></label>
+<label class="full">打包方式<select id="handoff">
+<option value="standard">标准包 · PSZ 需能单独打开</option>
+<option value="library">配套库 · PSZ 连同模型目录交付</option>
+<option value="course">三项包 · 工程、Word、视频</option>
+</select><small id="packHint"></small></label>
 <label class="full">交付文件　<small>每行写一个相对路径</small><textarea id="deliverables" rows="3" placeholder="01_示范线.pszx&#10;02_全流程.mp4&#10;03_打开说明.pdf"></textarea></label>
 <label class="full">验收条件　<small>每行一个可观察的结果</small><textarea id="criteria" rows="3" placeholder="连续运行三件，松爪后工件停在指定盒位&#10;解压到新目录后能从头复现同一动作"></textarea></label>
 </div></section>
@@ -159,12 +164,12 @@ footer{padding-block:18px;border-top:1px solid var(--line);color:var(--sub);font
 "use strict"
 const example = {"schema":"psflow/1","example":true,"code":"LAB07","revision":"R01","title":"蓝色衬套装盒演练","mode":"virtual","deadline":"资料齐备后第 5 个工作日","ps":"演练版 P","tia":"无，使用本地软件控制器","advanced":"","goal":"托盘到位后，夹爪从左侧夹住衬套，平移至右侧盒位，放稳再松开。","materials":"平面图 1 张，信号清单 3 点，动作时序草图 1 张。均为虚构资料。","point_count":3,"scope":"演练一个工位及三个输入的闭环，提供摘要与点位说明。","exclude":"不含物理设备、Advanced 联调和现场调试。","deliverables":["操作说明.txt","测量摘要.csv"],"criteria":["移交时衬套只跟随夹爪，3 s 时落至右侧盒位。","三个输入分别触发再复位，核对控制器回读。"],"terms":"范围确认后排期，演示通过后交付。","changes":"范围内偏差修正，新增盒位单独确认。","support":"交付后一周内答复本版打开和复现问题。","price":"1280.00","estimate":[{"label":"核图与规划","hours":"1.5","rate":"100","fee":"0"},{"label":"工站和夹爪","hours":"5","rate":"120","fee":"50"},{"label":"联动与试跑","hours":"3","rate":"110","fee":"0"},{"label":"交付整理","hours":"1","rate":"100","fee":"0"}]}
 const $=id=>document.getElementById(id)
-const ids="code revision title deadline ps mode tia advanced goal materials scope exclude deliverables criteria price valid terms changes support request impact approval tested checksum entry observed fresh accepted issue resolution lesson".split(" ")
+const ids="code revision title deadline ps mode handoff tia advanced goal materials scope exclude deliverables criteria price valid terms changes support request impact approval tested checksum entry observed fresh accepted issue resolution lesson".split(" ")
 const split=v=>v.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 const modes={ps:"PS 离线仿真",virtual:"本地软件控制器联动",advanced:"PLCSIM Advanced 联调"}
 const digits=/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/
 const currency=v=>"¥ "+Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})
-const blank={code:"PS001",revision:"R01",mode:"ps",fresh:"pending",point_count:"",estimate:["资料与方案","模型与工艺","动作与联调","复测与交付"].map(label=>({label,hours:"",rate:"",fee:""}))}
+const blank={code:"PS001",revision:"R01",mode:"ps",handoff:"standard",fresh:"pending",point_count:"",estimate:["资料与方案","模型与工艺","动作与联调","复测与交付"].map(label=>({label,hours:"",rate:"",fee:""}))}
 let step=0,isExample=false,dirty=false,reminder,initialCode,extra={}
 function toast(text){
   clearTimeout(reminder);$("snack").textContent=text;$("snack").hidden=false
@@ -210,6 +215,12 @@ function stages(){
     rows.push(["signal","传感器逐项核对","图纸点数独立统计，检查地址、类型、方向、触发和复位。"])
   if($("mode").value!=="ps")
     rows.push(["controller","控制器闭环已复现",$("mode").value==="advanced"?"记录 Advanced 实例、RUN、PS 信号监视器和双向回读。":"标明本地软件控制器，验证输入、输出与重复运行。"])
+  if($("handoff").value==="course")
+    rows.push(["course","三项包已核对","工程文件夹、Word、1920×1080 固定机位 MP4。核对图片和工件，排除脚本及内部清单。"])
+  if($("handoff").value==="library")
+    rows.push(["library","配套库已重开","按随包目录设置根目录，核对夹具和定位器，验证后恢复原设置。"])
+  else if($("handoff").value==="course"||split($("deliverables").value).some(f=>/\.psz$/i.test(f)))
+    rows.push(["solo","单文件已重开","只复制 PSZ 到空目录，另开进程，不指向原库，逐件核对动作与复位。"])
   rows.push(["cycle","整线已复测","首件、中间件、末件及复位重跑，核对碰撞、数量与节拍。"],
             ["media","交付内容已核对","核对文档和操作入口，按约定回看最终视频、试听和检查字幕。"],
             ["safe","发出前已检查","从新目录解压，不依赖原始资源。检查版本、路径及隐私。"])
@@ -268,6 +279,13 @@ function load(obj){
   initialCode=[$("code").value,$("revision").value].join("/")
   dirty=false;stepTo(0,false)
 }
+function courseList(names){
+  const exactlyOne=re=>names.filter(n=>re.test(n)).length===1
+  const root=names.find(n=>/^[^/]+\/[^/]+\.psz$/i.test(n))?.split("/")[0]
+  return !!root&&exactlyOne(/^[^/]+\/[^/]+\.psz$/i)&&exactlyOne(/^[^/]+\.docx$/i)&&
+    exactlyOne(/^[^/]+\.mp4$/i)&&names.every(n=>/^[^/]+\.(docx|mp4)$/i.test(n)||
+      (n.startsWith(root+"/")&&/\.(jt|bmp|xml|psz)$/i.test(n)&&(!/\.psz$/i.test(n)||n.split("/").length===2)))
+}
 function issues(d){
   const open=[]
   if(!d.title)open.push("项目名称")
@@ -280,6 +298,7 @@ function issues(d){
   if(!d.materials)open.push("现有资料和缺项")
   if(!d.scope||!d.exclude)open.push("工作范围与排除项")
   if(!d.deliverables.length)open.push("具体文件名与格式")
+  if(d.handoff==="course"&&!courseList(d.deliverables))open.push("三项包的文件名和目录")
   if(!d.criteria.length)open.push("可以复测的验收条件")
   if(!d.deadline)open.push("期望完成时间")
   if(step>=1){
@@ -320,12 +339,19 @@ function sync(){
   $("orderNo").textContent=(d.code||"—")+"  /  "+(d.revision||"—")
   $("orderName").textContent=d.title||"新仿真项目"
   $("modeName").textContent=modes[d.mode]
+  $("packHint").textContent={
+    standard:"交付独立 PSZ 时会生成单独重开副本。PSZX 仍检查随包资源。",
+    library:"以 PSZ 所在目录为根，列全配套模型，并在说明中写清打开步骤。",
+    course:"工程文件夹内一个独立 PSZ，可带模型。顶层另放 Word 和 1080p 固定机位 MP4。"
+  }[d.handoff]
+  $("deliverables").placeholder=d.handoff==="course"?"工程/Cell.psz\n任务书与说明书.docx\n固定机位.mp4":
+    d.handoff==="library"?"工程/Cell.psz\n工程/Resource/Part.cojt/Part.jt\n工程/Resource/Part.cojt/TuneData.xml":"01_示范线.pszx\n02_全流程.mp4\n03_打开说明.pdf"
   $("publicPrice").textContent=d.price&&$("price").validity.valid?currency(d.price):"待核算"
   const sum=costValue(d.estimate)
   $("sum").textContent=sum===null?"待填完整":currency(sum)
   const rows=stages(),valid=rows.filter(([k])=>d.progress[k]?.status==="ok"&&d.progress[k].proof).map(x=>x[1])
   const failed=rows.filter(([k])=>d.progress[k]?.status==="fail").length
-  const ready=valid.length===rows.length
+  const ready=valid.length===rows.length&&(d.handoff!=="course"||courseList(d.deliverables))
   $("gateSummary").textContent="已有记录 "+valid.length+" / "+rows.length+" 项，有 "+failed+" 项需返工。勾选后还需写明佐证。"
   $("missing").textContent=open.length+" 项"
   $("todoTitle").textContent=open.length?"优先确认":"接下来"
@@ -353,7 +379,7 @@ $("notes").onclick=()=>{
     "## 验收与交付",...d.criteria.map(x=>"- "+x),...d.deliverables.map(x=>"- "+x),
     "## 内部核算与条款","内部试算 "+$("sum").textContent+"，对外报价 "+$("publicPrice").textContent,d.terms,d.changes,d.support,
     "## 复测进度",...stages().map(([k,n])=>n+"　"+({todo:"待核对",ok:"有记录",fail:"需返工"}[d.progress[k].status])+"　"+(d.progress[k].proof||"缺佐证")),
-    "## 变更",d.request,d.impact,d.approval,"## 交付复现",d.tested,d.entry,d.observed,d.checksum,"新目录复测　"+$("fresh").selectedOptions[0].textContent,
+    "## 打包方式",$("handoff").selectedOptions[0].textContent,"## 变更",d.request,d.impact,d.approval,"## 交付复现",d.tested,d.entry,d.observed,d.checksum,"新目录复测　"+$("fresh").selectedOptions[0].textContent,
     "## 验收与售后",d.accepted,d.issue,d.resolution,d.lesson]
   download("internal-notes.md",lines.filter(Boolean).join("\n\n"),"text/markdown")
 }
@@ -369,7 +395,7 @@ $("open").onchange=async e=>{
   try{
     if(f.size>2000000)throw Error()
     const d=JSON.parse((await f.text()).replace(/^\uFEFF/,""))
-    if(d.schema!=="psflow/1"||!Object.hasOwn(modes,d.mode)||!Array.isArray(d.estimate)||d.estimate.length>100||
+    if((d.handoff!==undefined&&!["standard","course","library"].includes(d.handoff))||d.schema!=="psflow/1"||!Object.hasOwn(modes,d.mode)||!Array.isArray(d.estimate)||d.estimate.length>100||
        !d.estimate.every(v=>v&&typeof v=="object")||!Array.isArray(d.criteria)||!Array.isArray(d.deliverables))throw Error()
     load(d);toast("工单已载入，数据只在此页编辑。")
   }catch{toast("未导入。请选择接单台导出的 JSON，大小不超过 2 MB。")}
@@ -382,9 +408,9 @@ $("draftType").onchange=sync
 document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>stepTo(Number(b.dataset.step)))
 $("work").addEventListener("input",e=>{
   dirty=true
-  if(["mode","point_count","ps","tia","advanced","criteria","deliverables","goal","scope","materials","exclude"].includes(e.target.id)){
-    if(["mode","point_count"].includes(e.target.id)||Object.values(records()).some(r=>r.status!=="todo"||r.proof))makeGates()
-    $("fresh").value="pending"
+  if(["mode","handoff","point_count","ps","tia","advanced","criteria","deliverables","goal","scope","materials","exclude"].includes(e.target.id)){
+    if(["mode","handoff","deliverables","point_count"].includes(e.target.id)||Object.values(records()).some(r=>r.status!=="todo"||r.proof))makeGates()
+    $("fresh").value="pending";$("checksum").value=""
   }
   if(["revision","code"].includes(e.target.id)&&initialCode!==[$("code").value,$("revision").value].join("/")){
     makeGates();$("fresh").value="pending";$("checksum").value=""

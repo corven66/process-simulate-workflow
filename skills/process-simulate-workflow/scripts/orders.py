@@ -22,6 +22,7 @@ def validate(job):
     for key in ("code","revision"):
         require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", job[key]), f"{key} 用字母数字、- 或 _")
     require(job["mode"] in MODE, "未知仿真模式")
+    require(job.get("handoff", "standard") in ("standard", "library", "course"), "未知交付形式")
     require(job.get("motion_method") in ("trace","manual"), "motion_method 用 trace 或 manual")
     require(isinstance(job["deliverables"],list), "交付清单使用数组")
     for f in job["deliverables"]:
@@ -62,6 +63,13 @@ def gates(job):
         checks["video"]="回看最终成片，检查起止、全流程、剪辑、字幕、声音及工程对应关系"
     if any(f.lower().endswith((".psz",".pszx")) for f in job["deliverables"]):
         checks["package"]="核对实际在用模型、资源路径和操作入口，排除对原工作目录的依赖"
+    if job.get("handoff") == "course":
+        checks["course"]="仅工程及模型、Word、固定机位 1080p 视频，确认图片、工件和最终画面一致"
+    if any(f.lower().endswith(".psz") for f in job["deliverables"]):
+        if job.get("handoff") == "library":
+            checks["resource_root"]="核对随包库相对路径与根目录设置步骤，逐实例确认从配套库加载"
+        else:
+            checks["embedded"]="逐实例核对本地存储、设备类型和关节，单发工程须脱离原库独立重开"
     for i,text in enumerate(job.get("criteria",[]),1):
         checks[f"A{i:02}"]=text
     return checks
@@ -79,7 +87,7 @@ def new(folder, info, sources=()):
                motion_method=info.get("motion_method","trace"), motion=info.get("motion"), assembly=info.get("assembly"),
                signal_method=info.get("signal_method","direct" if mode!="ps" else "manual"),
                signals={"point_count":count, "compare_all":True} if count and mode!="ps" else None,
-               videos={}, example=info.get("example",False))
+               videos={}, handoff=info.get("handoff","standard"), example=info.get("example",False))
     checks = gates(job)
     inputs = []
     for i,source in enumerate(sources,1):
